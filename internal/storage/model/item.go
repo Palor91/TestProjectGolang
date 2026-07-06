@@ -14,4 +14,5 @@ type Item struct {
 	NmId        int64  `db:"nm_id"`
 	Brand       string `db:"brand"`
 	Status      int    `db:"status"`
+	Amount      int    `db:"-"`
 }

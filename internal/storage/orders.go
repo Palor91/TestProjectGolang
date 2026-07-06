@@ -2,19 +2,10 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"testProject/internal/storage/model"
 )
 
-type EventsRepo struct {
-	db *sql.DB
-}
-
-func NewEventsRepo(pg *Postgres) *EventsRepo {
-	return &EventsRepo{db: pg.DB}
-}
-
-func (r *EventsRepo) SaveEvent(ctx context.Context, e *model.Order) error {
+func (r *PostgresStorage) SaveOrder(ctx context.Context, e *model.Order) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -73,6 +64,14 @@ func (r *EventsRepo) SaveEvent(ctx context.Context, e *model.Order) error {
 		if err != nil {
 			return err
 		}
+		_, err = tx.ExecContext(ctx,
+			`INSERT INTO order_items (order_id, chrt_id, amount)
+			VALUES ($1, $2, $3)`,
+			e.OrderUid, item.ChrtID, item.Amount,
+		)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = tx.Commit()
@@ -83,7 +82,7 @@ func (r *EventsRepo) SaveEvent(ctx context.Context, e *model.Order) error {
 	return nil
 }
 
-func (r *EventsRepo) GetOrderByUid(ctx context.Context, orderUid string) (*model.Order, error) {
+func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*model.Order, error) {
 	rows, err := r.db.QueryContext(ctx, `
 	SELECT 
 	o.id, o.order_uid, o.track_number, o.entry, o.delivery_id, o.payment_id,
@@ -141,4 +140,72 @@ func (r *EventsRepo) GetOrderByUid(ctx context.Context, orderUid string) (*model
 	}
 
 	return &order, nil
+}
+
+func (r *PostgresStorage) GetAllEvents(ctx context.Context) ([]model.Order, error) {
+	ordersMap := make(map[string]*model.Order)
+	rows, err := r.db.QueryContext(ctx, `
+	SELECT 
+	o.id, o.order_uid, o.track_number, o.entry, o.delivery_id, o.payment_id,
+	o.locale, o.internal_signature, o.customer_id, o.delivery_service,
+	o.shardkey, o.sm_id, o.date_created, o.oof_shard,
+	
+	d.name, d.phone, d.zip, d.city, d.address, d.region, d.email,
+	
+	p.transaction, p.request_id, p.currency, p.provider, p.amount,
+	p.payment_dt, p.bank, p.delivery_cost, p.goods_total, p.custom_fee,
+
+	i.chrt_id, i.track_number, i.price, i.rid, i.name, i.sale, i.size,
+	i.total_price, i.nm_id, i.brand, i.status
+	
+	FROM orders o
+	JOIN delivery d ON o.delivery_id = d.id
+	JOIN payment p ON o.payment_id = p.id
+	JOIN items i ON o.id = i.order_id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	orders := make([]model.Order, 0, len(ordersMap))
+
+	var order model.Order
+	var item model.Item
+
+	for rows.Next() {
+
+		if err := rows.Scan(&order.ID, &order.OrderUid, &order.TrackNumber, &order.Entry, &order.DeliveryID, &order.PaymentID,
+			&order.Locale, &order.InternalSignature, &order.CustomerId, &order.DeliveryService,
+			&order.Shardkey, &order.SmId, &order.DateCreated, &order.OofShard,
+
+			&order.Delivery.Name, &order.Delivery.Phone, &order.Delivery.Zip, &order.Delivery.City,
+			&order.Delivery.Address, &order.Delivery.Region, &order.Delivery.Email,
+
+			&order.Payment.Transaction, &order.Payment.RequestId, &order.Payment.Currency,
+			&order.Payment.Provider, &order.Payment.Amount, order.Payment.PaymentDt,
+			&order.Payment.Bank, &order.Payment.DeliveryCost, &order.Payment.GoodsTotal,
+			&order.Payment.CustomFee,
+
+			&item.ChrtID, &item.TrackNumber, &item.Price, &item.Rid,
+			&item.Name, &item.Sale, &item.Size,
+			&item.TotalPrice, &item.NmId, &item.Brand,
+			&item.Status); err != nil {
+			return nil, err
+		}
+		if existing, ok := ordersMap[order.OrderUid]; ok {
+			existing.Items = append(existing.Items, item)
+		} else {
+			order.Items = []model.Item{item}
+			ordersMap[order.OrderUid] = &order
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+
+		for _, o := range ordersMap {
+			orders = append(orders, *o)
+		}
+	}
+	return orders, nil
 }

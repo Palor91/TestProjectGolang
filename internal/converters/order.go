@@ -9,8 +9,15 @@ import (
 func ConverterOrderNatsToSql(natsOrder *nats.Order) (*model.Order, error) {
 
 	iItems := make([]model.Item, len(natsOrder.Items))
-	for i := range natsOrder.Items {
-		iItems[i] = *ConverterItemNatsToSql(&natsOrder.Items[i])
+	uniqCounter := make(map[int64]int, len(natsOrder.Items))
+	for index, value := range natsOrder.Items {
+		if originIndex, ok := uniqCounter[value.ChrtID]; ok {
+			iItems[originIndex].Amount += 1
+		} else {
+			iItems[index] = *ConverterItemNatsToSql(&natsOrder.Items[index])
+			uniqCounter[value.ChrtID] = index
+		}
+
 	}
 
 	tTime, err := time.Parse("2006-01-02T15:04:05Z", natsOrder.DateCreated)

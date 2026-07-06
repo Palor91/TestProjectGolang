@@ -13,10 +13,10 @@ import (
 
 type Subscriber struct {
 	nc      *nats.Conn
-	service *storage.EventsService
+	service *storage.PostgresStorage
 }
 
-func NewSubscriber(url string, service *storage.EventsService) (*Subscriber, error) {
+func NewSubscriber(url string, service *storage.PostgresStorage) (*Subscriber, error) {
 	nc, err := nats.Connect(url)
 	if err != nil {
 		return nil, err
@@ -28,7 +28,7 @@ func NewSubscriber(url string, service *storage.EventsService) (*Subscriber, err
 	}, nil
 }
 
-func (s *Subscriber) Subscribe(ctx context.Context, subject string) error {
+func (s *Subscriber) Subscribe(ctx context.Context, subject string, ch chan<- model.Order) error {
 	_, err := s.nc.Subscribe(subject, func(msg *nats.Msg) {
 		var event model.Order
 
@@ -37,13 +37,14 @@ func (s *Subscriber) Subscribe(ctx context.Context, subject string) error {
 			return
 		}
 
-		if err := s.service.AddEvent(ctx, event); err != nil {
-			log.Println("failed to save event:", err)
+		select {
+		case ch <- event:
+			log.Println("Event sent to channel:", event.OrderUid)
+
+		case <-ctx.Done():
+			log.Println("Context canceled, stop sending")
 			return
 		}
-
-		log.Println("event saved:", event.OrderUid)
 	})
-
 	return err
 }

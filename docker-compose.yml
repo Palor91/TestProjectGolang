@@ -1,6 +1,12 @@
 version: '3.8'
 
 services:
+  nats:
+    image: nats:latest
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    command: -DV -js
   postgres:
     image: postgres:15
     container_name: events-postgres
