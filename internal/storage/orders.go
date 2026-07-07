@@ -97,12 +97,15 @@ func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*
 	i.chrt_id, i.track_number, i.price, i.rid, i.name, i.sale, i.size,
 	i.total_price, i.nm_id, i.brand, i.status
 	
+	oi.order_id, oi.chrt_id, oi.amount
+
 	FROM orders o
 	JOIN delivery d ON o.delivery_id = d.id
 	JOIN payment p ON o.payment_id = p.id
 	JOIN items i ON o.id = i.order_id
+	JOIN order_items oi ON o.order_uid = oi.order_id
 	WHERE o.order_uid = $1
-	`)
+	`, orderUid)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +117,8 @@ func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*
 	for rows.Next() {
 		var e model.Order
 		var item model.Item
+		var orderItem model.OrderItems
+
 		if err := rows.Scan(&e.ID, &e.OrderUid, &e.TrackNumber, &e.Entry, &e.DeliveryID, &e.PaymentID,
 			&e.Locale, &e.InternalSignature, &e.CustomerId, &e.DeliveryService,
 			&e.Shardkey, &e.SmId, &e.DateCreated, &e.OofShard,
@@ -129,7 +134,10 @@ func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*
 			&item.ChrtID, &item.TrackNumber, &item.Price, &item.Rid,
 			&item.Name, &item.Sale, &item.Size,
 			&item.TotalPrice, &item.NmId, &item.Brand,
-			&item.Status); err != nil {
+			&item.Status,
+
+			&orderItem.OrderUid, &orderItem.ChrtID, &orderItem,
+		); err != nil {
 			return nil, err
 		}
 		if first {
@@ -137,6 +145,7 @@ func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*
 			first = false
 		}
 		order.Items = append(order.Items, item)
+		order.OrderItems = append(order.OrderItems, orderItem)
 	}
 
 	return &order, nil
@@ -156,12 +165,15 @@ func (r *PostgresStorage) GetAllEvents(ctx context.Context) ([]model.Order, erro
 	p.payment_dt, p.bank, p.delivery_cost, p.goods_total, p.custom_fee,
 
 	i.chrt_id, i.track_number, i.price, i.rid, i.name, i.sale, i.size,
-	i.total_price, i.nm_id, i.brand, i.status
+	i.total_price, i.nm_id, i.brand, i.status,
+
+	oi.order_id, oi.chrt_id, oi.amount
 	
 	FROM orders o
 	JOIN delivery d ON o.delivery_id = d.id
 	JOIN payment p ON o.payment_id = p.id
 	JOIN items i ON o.id = i.order_id
+	JOIN order_items oi ON o.order_uid = oi.order_id;
 	`)
 	if err != nil {
 		return nil, err
@@ -172,6 +184,7 @@ func (r *PostgresStorage) GetAllEvents(ctx context.Context) ([]model.Order, erro
 
 	var order model.Order
 	var item model.Item
+	var orderItem model.OrderItems
 
 	for rows.Next() {
 
@@ -190,13 +203,17 @@ func (r *PostgresStorage) GetAllEvents(ctx context.Context) ([]model.Order, erro
 			&item.ChrtID, &item.TrackNumber, &item.Price, &item.Rid,
 			&item.Name, &item.Sale, &item.Size,
 			&item.TotalPrice, &item.NmId, &item.Brand,
-			&item.Status); err != nil {
+			&item.Status,
+
+			&orderItem.OrderUid, &orderItem.ChrtID, &orderItem.Amount); err != nil {
 			return nil, err
 		}
 		if existing, ok := ordersMap[order.OrderUid]; ok {
 			existing.Items = append(existing.Items, item)
+			existing.OrderItems = append(existing.OrderItems, orderItem)
 		} else {
 			order.Items = []model.Item{item}
+			order.OrderItems = []model.OrderItems{orderItem}
 			ordersMap[order.OrderUid] = &order
 		}
 		if err := rows.Err(); err != nil {

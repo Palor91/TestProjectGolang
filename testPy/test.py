@@ -43,7 +43,7 @@ async def main():
                 "total_price": 90,
                 "nm_id": 123456,
                 "brand": "Nike",
-                "status": 1
+                "status": 1,
             }
         ],
         "locale": "ru",
@@ -55,6 +55,7 @@ async def main():
         "date_created": "2026-07-06T10:00:00Z",
         "oof_shard": "1"
     }
+    
 
     data = json.dumps(order).encode()
     await nc.publish("orders", data)

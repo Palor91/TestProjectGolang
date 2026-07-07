@@ -81,6 +81,7 @@ func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorag
 		CREATE TABLE order_items (
     		order_id TEXT REFERENCES orders(order_id) ON DELETE CASCADE,
     		chrt_id BIGINT REFERENCES items(chrt_id) ON DELETE CASCADE,
+			amount INT not null
     		PRIMARY KEY (order_id, chrt_id)
 	);`)
 	return &PostgresStorage{db: db}, nil
