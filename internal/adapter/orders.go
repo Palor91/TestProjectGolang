@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"log"
 	"testProject/internal/converters"
 	"testProject/internal/nats/model"
 )
@@ -16,8 +17,8 @@ func (s *PostgresAdapter) SaveOrder(ctx context.Context, e *model.Order) error {
 		return err
 	}
 
-	// 2. Кладём в кеш
 	s.cache.Set(ordersql)
+	log.Printf("Order %s saved to DB and cache", ordersql.OrderUid)
 
 	return nil
 }

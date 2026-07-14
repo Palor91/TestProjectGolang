@@ -30,6 +30,8 @@ func NewSubscriber(url string, service *storage.PostgresStorage) (*Subscriber, e
 
 func (s *Subscriber) Subscribe(ctx context.Context, subject string, ch chan<- model.Order) error {
 	_, err := s.nc.Subscribe(subject, func(msg *nats.Msg) {
+		log.Printf("got msg from NATS: %s", string(msg.Data))
+
 		var event model.Order
 
 		if err := json.Unmarshal(msg.Data, &event); err != nil {

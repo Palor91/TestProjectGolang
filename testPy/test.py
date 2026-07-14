@@ -7,7 +7,7 @@ async def main():
     await nc.connect("nats://localhost:4222")
 
     order = {
-        "order_id": "py-test-001",
+        "order_uid": "py-test-001",
         "track_number": "TRACK-PY-001",
         "entry": "web",
         "delivery": {
@@ -43,7 +43,7 @@ async def main():
                 "total_price": 90,
                 "nm_id": 123456,
                 "brand": "Nike",
-                "status": 1,
+                "status": 1
             }
         ],
         "locale": "ru",
@@ -55,9 +55,11 @@ async def main():
         "date_created": "2026-07-06T10:00:00Z",
         "oof_shard": "1"
     }
-    
 
+    # сериализация в JSON
     data = json.dumps(order).encode()
+
+    # публикация в NATS
     await nc.publish("orders", data)
     await nc.flush()
 

@@ -8,7 +8,7 @@ import (
 )
 
 type PostgresStorage struct {
-	db *sql.DB
+	DB *sql.DB
 }
 
 func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorage, error) {
@@ -26,22 +26,9 @@ func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorag
 		return nil, err
 	}
 
-	db.Exec(`CREATE TABLE IF NOT EXISTS orders (
-            order_id TEXT PRIMARY KEY,
-            track_number TEXT,
-            entry TEXT,
-            locale TEXT,
-            internal_signature TEXT,
-            customer_id TEXT,
-            delivery_service TEXT,
-            shardkey TEXT,
-            sm_id INT,
-            date_created TIMESTAMP,
-            oof_shard TEXT
-        )`,
-
+	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS deliveries (
-            order_id TEXT REFERENCES orders(order_id) ON DELETE CASCADE,
+            id SERIAL PRIMARY KEY,
             name TEXT,
             phone TEXT,
             zip TEXT,
@@ -52,7 +39,7 @@ func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorag
         )`,
 
 		`CREATE TABLE IF NOT EXISTS payments (
-            order_id TEXT REFERENCES orders(order_id) ON DELETE CASCADE,
+            id SERIAL PRIMARY KEY,
             transaction TEXT,
             request_id TEXT,
             currency TEXT,
@@ -65,8 +52,26 @@ func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorag
             custom_fee INT
         )`,
 
+		`CREATE TABLE IF NOT EXISTS orders (
+            id SERIAL PRIMARY KEY,
+            order_uid TEXT UNIQUE NOT NULL,
+            track_number TEXT,
+            entry TEXT,
+            locale TEXT,
+            internal_signature TEXT,
+            customer_id TEXT,
+            delivery_service TEXT,
+            shardkey TEXT,
+            sm_id INT,
+            date_created TIMESTAMP,
+            oof_shard TEXT,
+            delivery_id INT REFERENCES deliveries(id) ON DELETE CASCADE,
+            payment_id INT REFERENCES payments(id) ON DELETE CASCADE
+        )`,
+
 		`CREATE TABLE IF NOT EXISTS items (
-            chrt_id BIGINT,
+            id SERIAL PRIMARY KEY,
+            chrt_id BIGINT UNIQUE NOT NULL,
             track_number TEXT,
             price INT,
             rid TEXT,
@@ -76,13 +81,24 @@ func NewPostgres(host, user, password, dbname string, port int) (*PostgresStorag
             total_price INT,
             nm_id BIGINT,
             brand TEXT,
-            status INT
-        );
-		CREATE TABLE order_items (
-    		order_id TEXT REFERENCES orders(order_id) ON DELETE CASCADE,
-    		chrt_id BIGINT REFERENCES items(chrt_id) ON DELETE CASCADE,
-			amount INT not null
-    		PRIMARY KEY (order_id, chrt_id)
-	);`)
-	return &PostgresStorage{db: db}, nil
+            status INT,
+            order_id INT REFERENCES orders(id) ON DELETE CASCADE
+        )`,
+
+		`CREATE TABLE IF NOT EXISTS order_items (
+            id SERIAL PRIMARY KEY,
+            order_id INT REFERENCES orders(id) ON DELETE CASCADE,
+            chrt_id BIGINT REFERENCES items(chrt_id) ON DELETE CASCADE,
+            amount INT NOT NULL,
+            UNIQUE (order_id, chrt_id)
+        )`,
+	}
+
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			return nil, fmt.Errorf("ошибка создания таблицы: %w", err)
+		}
+	}
+
+	return &PostgresStorage{DB: db}, nil
 }

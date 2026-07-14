@@ -6,7 +6,7 @@ import (
 )
 
 func (r *PostgresStorage) SaveOrder(ctx context.Context, e *model.Order) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -17,36 +17,38 @@ func (r *PostgresStorage) SaveOrder(ctx context.Context, e *model.Order) error {
 		}
 	}()
 
+	var orderID int
+
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO delivery (name, phone, zip, city, address, region, email)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) returning id`,
+		`INSERT INTO deliveries (name, phone, zip, city, address, region, email)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
 		e.Delivery.Name, e.Delivery.Phone, e.Delivery.Zip, e.Delivery.City,
 		e.Delivery.Address, e.Delivery.Region, e.Delivery.Email,
-	).Scan(&e.Delivery.ID)
+	).Scan(&e.DeliveryID)
 	if err != nil {
 		return err
 	}
 
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO payment (transaction, request_id, currency, provider, amount, payment_dt, bank, delivery_cost, goods_total, custom_fee)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+		`INSERT INTO payments (transaction, request_id, currency, provider, amount, payment_dt, bank, delivery_cost, goods_total, custom_fee)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		e.Payment.Transaction, e.Payment.RequestId, e.Payment.Currency,
 		e.Payment.Provider, e.Payment.Amount, e.Payment.PaymentDt,
 		e.Payment.Bank, e.Payment.DeliveryCost, e.Payment.GoodsTotal,
 		e.Payment.CustomFee,
-	).Scan(&e.Payment.ID)
+	).Scan(&e.PaymentID)
 	if err != nil {
 		return err
 	}
 
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO orders (order_uid, track_number, entry, delivery_id, payment_id,
-		locale, internal_signature, customer_id, delivery_service, shardkey, sm_id, date_created, oof_shard)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+     locale, internal_signature, customer_id, delivery_service, shardkey, sm_id, date_created, oof_shard)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		e.OrderUid, e.TrackNumber, e.Entry, e.DeliveryID, e.PaymentID,
 		e.Locale, e.InternalSignature, e.CustomerId, e.DeliveryService, e.Shardkey, e.SmId,
 		e.DateCreated, e.OofShard,
-	).Scan(&e.ID)
+	).Scan(&orderID)
 	if err != nil {
 		return err
 	}
@@ -54,36 +56,32 @@ func (r *PostgresStorage) SaveOrder(ctx context.Context, e *model.Order) error {
 	for _, item := range e.Items {
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO items (chrt_id, track_number, price, rid, name, sale, size,
-			total_price, nm_id, brand, status, order_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+         total_price, nm_id, brand, status, order_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 			item.ChrtID, item.TrackNumber, item.Price, item.Rid,
 			item.Name, item.Sale, item.Size,
 			item.TotalPrice, item.NmId, item.Brand,
-			item.Status, e.ID,
+			item.Status, orderID,
 		)
 		if err != nil {
 			return err
 		}
+
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO order_items (order_id, chrt_id, amount)
-			VALUES ($1, $2, $3)`,
-			e.OrderUid, item.ChrtID, item.Amount,
+         VALUES ($1, $2, $3)`,
+			orderID, item.ChrtID, item.Amount,
 		)
 		if err != nil {
 			return err
 		}
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return err
 	}
 
 	return nil
 }
 
 func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*model.Order, error) {
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.DB.QueryContext(ctx, `
 	SELECT 
 	o.id, o.order_uid, o.track_number, o.entry, o.delivery_id, o.payment_id,
 	o.locale, o.internal_signature, o.customer_id, o.delivery_service,
@@ -153,7 +151,7 @@ func (r *PostgresStorage) GetOrderByUid(ctx context.Context, orderUid string) (*
 
 func (r *PostgresStorage) GetAllEvents(ctx context.Context) ([]model.Order, error) {
 	ordersMap := make(map[string]*model.Order)
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.DB.QueryContext(ctx, `
 	SELECT 
 	o.id, o.order_uid, o.track_number, o.entry, o.delivery_id, o.payment_id,
 	o.locale, o.internal_signature, o.customer_id, o.delivery_service,

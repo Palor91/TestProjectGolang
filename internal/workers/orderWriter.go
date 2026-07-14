@@ -6,7 +6,7 @@ import (
 	"testProject/internal/nats/model"
 )
 
-func writerBD(ch <-chan model.Order, storage interface {
+func WriterBD(ch <-chan model.Order, storage interface {
 	SaveOrder(context.Context, *model.Order) error
 }) {
 	ctx := context.Background()
